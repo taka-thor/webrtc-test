@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>WebRTC P2P 手動シグナリングテスト</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 16px; }
+    h1 { font-size: 18px; margin-bottom: 8px; }
+    .grid { display: grid; gap: 12px; }
+    textarea { width: 100%; height: 120px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    button { padding: 10px 14px; border-radius: 8px; border: 1px solid #ccc; background: #f8f8f8; }
+    button:disabled { opacity: .5; }
+    .row { display: grid; gap: 8px; }
+    .small { font-size: 12px; color: #666; }
+    .ok { color: #0a7; }
+    .bad { color: #c30; }
+    .audio { display: grid; gap: 6px; }
+  </style>
+</head>
+<body>
+  <h1>WebRTC P2P 手動シグナリングテスト（音声）</h1>
+
+  <div class="grid">
+    <div class="audio">
+      <label>Local (自分のマイク)</label>
+      <audio id="localAudio" autoplay muted playsinline></audio>
+      <span class="small">※ iOS はユーザー操作後でないとマイク取得できません。</span>
+    </div>
+
+    <div class="audio">
+      <label>Remote (相手の音声)</label>
+      <audio id="remoteAudio" autoplay playsinline></audio>
+    </div>
+
+    <div class="row">
+      <button id="btnInit">1) マイク許可・初期化</button>
+      <span id="initStatus" class="small"></span>
+    </div>
+
+    <div class="row">
+      <button id="btnCreateOffer" disabled>2-A) オファー作成（片方が押す）</button>
+      <textarea id="offerOut" placeholder="ここに生成された Offer(自分) が出ます。相手へコピペ"></textarea>
+    </div>
+
+    <div class="row">
+      <textarea id="offerIn" placeholder="相手から受け取った Offer をここに貼る（もう片方）"></textarea>
+      <button id="btnSetRemoteAndCreateAnswer" disabled>2-B) リモート設定→アンサー作成（もう片方が押す）</button>
+      <textarea id="answerOut" placeholder="ここに生成された Answer(自分) が出ます。相手へコピペ"></textarea>
+    </div>
+
+    <div class="row">
+      <textarea id="answerIn" placeholder="相手から受け取った Answer をここに貼る（最初にOffer作成した側）"></textarea>
+      <button id="btnSetAnswer" disabled>3) Answer を設定（最初にOffer作成した側）</button>
+    </div>
+
+    <div class="row">
+      <label>ICE Candidate（自動反映のため通常操作不要・確認用）</label>
+      <textarea id="iceLog" readonly placeholder="ICE候補や状態ログが出ます"></textarea>
+    </div>
+
+    <div class="row small">
+      <div>接続状態: <span id="pcState">-</span></div>
+      <div>ICE収集: <span id="iceState">-</span></div>
+      <div>シグナリング: <span id="sigState">-</span></div>
+    </div>
+
+    <div class="row">
+      <button id="btnHangup" disabled>切断</button>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
