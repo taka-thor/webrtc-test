@@ -24,21 +24,17 @@
   let localStream = null;
   let remoteStream = null;
 
-const iceServers = [
-  // STUN（任意）
-  { urls: "stun:stun.l.google.com:19302" },
-
-  // TURN（UDP/TCP 3478 と TLS 5349 を同じ資格情報で）
-  {
-    urls: [
-      "turn:turn.turn-kt.com:3478",  // 平文 UDP/TCP
-    //   "turns:turn.turn-kt.com:5349" // TLS
-    ],
-    username: "testuser",
-    credential: "testpass"
-  },
-];
-
+  const iceServers = [
+    { urls: "stun:stun.l.google.com:19302" },
+    {
+      urls: [
+        "turn:turn.turn-kt.com:3478",
+        // "turns:turn.turn-kt.com:5349"
+      ],
+      username: "testuser",
+      credential: "testpass"
+    },
+  ];
 
   // ===== Helpers =====
   const log = (msg) => {
@@ -48,7 +44,6 @@ const iceServers = [
   };
 
   const setUi = (state) => {
-    // state: idle | inited | offered | answering | answered | waiting_answer | connected | closed
     const S = {
       idle:    [true,  true,  false, false, false],
       inited:  [false, true,  true,  false, false],
@@ -93,7 +88,6 @@ const iceServers = [
     });
 
   const parseDesc = (text, expectedType) => {
-    // JSON({type,sdp}) でも SDP生文字列でもOK
     try {
       const obj = JSON.parse(text);
       if (obj && obj.type && obj.sdp) return obj;
@@ -101,16 +95,48 @@ const iceServers = [
     return { type: expectedType, sdp: text };
   };
 
+  // ===== New: 選択されたICE経路をログする =====
+  async function logSelectedIcePath(pc) {
+    try {
+      const stats = await pc.getStats();
+      let selectedPair = null;
+      stats.forEach(r => {
+        if (r.type === "candidate-pair" && (r.selected || r.state === "succeeded")) {
+          selectedPair = r;
+        }
+      });
+      if (!selectedPair) {
+        log("selected candidate pair が見つかりません");
+        return;
+      }
+      let local = null, remote = null;
+      stats.forEach(r => {
+        if (r.type === "local-candidate" && r.id === selectedPair.localCandidateId) local = r;
+        if (r.type === "remote-candidate" && r.id === selectedPair.remoteCandidateId) remote = r;
+      });
+      const localType = local?.candidateType || "unknown";
+      const remoteType = remote?.candidateType || "unknown";
+      log("=== Selected ICE Path ===");
+      log(`Local: ${localType} (${local?.protocol})`);
+      log(`Remote: ${remoteType} (${remote?.protocol})`);
+      log(`Path summary → ${localType}`); // host / srflx / relay
+    } catch (e) {
+      log(`getStatsエラー: ${e.message}`);
+    }
+  }
+
   const createPc = () => {
     pc = new RTCPeerConnection({
       iceServers,
       bundlePolicy: "balanced",
     });
 
-    // 状態表示
     pc.addEventListener("connectionstatechange", () => {
       updateStates();
       log(`connectionState: ${pc.connectionState}`);
+      if (pc.connectionState === "connected") {
+        setTimeout(() => logSelectedIcePath(pc), 300);
+      }
     });
     pc.addEventListener("signalingstatechange", () => {
       updateStates();
@@ -125,7 +151,6 @@ const iceServers = [
     });
     pc.addEventListener("icecandidate", (e) => {
       if (e.candidate) {
-        // typ を抽出（host/srflx/relay）
         const m = / typ (\w+)/.exec(e.candidate.candidate);
         log(`ICE candidate: ${m ? m[1] : "unknown"}`);
       } else {
@@ -133,19 +158,18 @@ const iceServers = [
       }
     });
 
-    // 受信ストリーム
+    // Remote
     remoteStream = new MediaStream();
     remoteAudio.srcObject = remoteStream;
     pc.addEventListener("track", (ev) => {
       remoteStream.addTrack(ev.track);
-      // 自動再生が拒否されたら手動再生を促す
       remoteAudio.play().catch(() => {
-        log("リモート音声の自動再生がブロックされました。オーディオを一度タップしてください。");
+        log("リモート音声の自動再生がブロックされました。タップしてください。");
       });
       log("ontrack: remote stream attached");
     });
 
-    // ローカルトラック追加
+    // Local
     localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
 
     updateStates();
@@ -156,17 +180,12 @@ const iceServers = [
   btnInit.addEventListener("click", async () => {
     initStatus.textContent = "";
     try {
-      // iOS 対策：ユーザー操作後に取得
       localStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: false,
       });
       localAudio.srcObject = localStream;
-      localAudio.muted = true; // 自分の声のループ防止
+      localAudio.muted = true;
       log("マイク取得に成功");
       createPc();
       setUi("inited");
@@ -220,7 +239,7 @@ const iceServers = [
       const desc = parseDesc(answerIn.value.trim(), "answer");
       await pc.setRemoteDescription(desc);
       log("相手の Answer を RemoteDescription に設定");
-      setUi("connected"); // 実際の接続状態は connectionState で更新
+      setUi("connected");
     } catch (e) {
       console.error(e);
       log(`Answer 設定エラー: ${e.message}`);
@@ -252,7 +271,6 @@ const iceServers = [
     log("PeerConnection をクローズしました。再初期化で再接続可。");
   });
 
-  // 初期UI
   setUi("idle");
   updateStates();
 })();
